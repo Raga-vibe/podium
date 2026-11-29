@@ -1,0 +1,18 @@
+{
+  "services": {
+    "podium": {
+      "root": ".",
+      "framework": "react-router",
+      "buildCommand": "pnpm install --ignore-scripts && pnpm build && pnpm migrate:production"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "type": "service",
+        "service": "podium"
+      }
+    }
+  ]
+}

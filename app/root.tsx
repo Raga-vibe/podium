@@ -96,9 +96,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         />
         <meta
           property="og:image"
-          content="https://podium-82hb.onrender.com/board.png"
+          content="https://podium-fawn.vercel.app/board.png"
         />
-        <meta property="og:url" content="https://podium-82hb.onrender.com/" />
+        <meta property="og:url" content="https://podium-fawn.vercel.app/" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta
           name="twitter:title"
@@ -110,7 +110,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         />
         <meta
           name="twitter:image"
-          content="https://podium-82hb.onrender.com/board.png"
+          content="https://podium-fawn.vercel.app/board.png"
         />
         <link rel="icon" type="image/svg+xml" href={appPath("/favicon.svg")} />
         <link rel="apple-touch-icon" href={appPath("/icon-180.svg")} />

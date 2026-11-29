@@ -11,7 +11,7 @@ import { Link, Navigate, useSearchParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
 
-const LIVE_URL = "https://podium-82hb.onrender.com";
+const LIVE_URL = "https://podium-fawn.vercel.app";
 const REPO_URL = "https://github.com/Raga-vibe/podium";
 const HACKATHON_URL = "https://www.builder.io/hackathon";
 
@@ -109,7 +109,7 @@ function BoardPreview() {
         <span className="size-2.5 rounded-full bg-white/15" />
         <span className="size-2.5 rounded-full bg-white/10" />
         <span className="ml-2 min-w-0 truncate rounded-md bg-muted px-3 py-1 text-xs text-muted-foreground">
-          podium-82hb.onrender.com
+          podium-fawn.vercel.app
         </span>
       </div>
       {ready ? (
@@ -268,7 +268,7 @@ export default function LandingPage() {
               <p className="mt-4 text-sm text-muted-foreground">
                 Live now at{" "}
                 <a href={LIVE_URL} className="font-medium text-foreground underline underline-offset-2">
-                  podium-82hb.onrender.com
+                  podium-fawn.vercel.app
                 </a>
               </p>
             </div>

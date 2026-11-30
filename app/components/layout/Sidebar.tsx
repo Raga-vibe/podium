@@ -11,7 +11,6 @@ import {
   useOwnershipChatHistory,
 } from "@agent-native/toolkit/app/chat/ownership-history";
 import { OrgSwitcher } from "@agent-native/toolkit/app/org";
-import { openCommandMenu } from "@agent-native/toolkit/app/shared";
 import { AgentNativeIcon } from "@agent-native/toolkit/app/shared/AgentNativeIcon";
 import {
   IconEdit,
@@ -32,6 +31,7 @@ import {
 } from "@/components/ui/tooltip";
 import { APP_TITLE } from "@/lib/app-config";
 import { chatThreadPath, HOME_PATH, threadIdFromPath } from "@/lib/chat-paths";
+import { openCommandMenu } from "@/lib/command-menu";
 import { cn } from "@/lib/utils";
 
 const CHAT_STORAGE_KEY = "chat";

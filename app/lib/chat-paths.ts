@@ -3,8 +3,10 @@ import type { AppShellSkeletonLayout } from "@agent-native/toolkit/app/shared";
 import {
   COMPOSER_CONTEXT_MAX_BYTES,
   COMPOSER_CONTEXT_MAX_ITEMS,
-  type PromptComposerSubmitOptions,
-  type Reference,
+} from "@agent-native/toolkit/composer/context-items";
+import type {
+  PromptComposerSubmitOptions,
+  Reference,
 } from "@agent-native/toolkit/composer";
 
 export const HOME_PATH = "/home";

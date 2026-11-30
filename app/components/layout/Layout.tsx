@@ -12,7 +12,7 @@ import {
 import {
   RealtimeVoiceModeProvider,
   useRealtimeVoiceModeOptional,
-} from "@agent-native/toolkit/app/chat/composer";
+} from "@agent-native/toolkit/composer/useRealtimeVoiceMode";
 import { isSettingsPathname } from "@agent-native/toolkit/app/settings";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";

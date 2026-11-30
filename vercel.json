@@ -1,18 +1,1 @@
-{
-  "services": {
-    "podium": {
-      "root": ".",
-      "framework": "react-router",
-      "buildCommand": "pnpm install --ignore-scripts && pnpm build && pnpm migrate:production"
-    }
-  },
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": {
-        "type": "service",
-        "service": "podium"
-      }
-    }
-  ]
-}
+{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"pnpm install --ignore-scripts && NITRO_PRESET=vercel AGENT_NATIVE_VERCEL_CRON_SCHEDULE=\"0 9 * * *\" pnpm build && pnpm migrate:production","framework":null}

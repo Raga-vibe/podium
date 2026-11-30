@@ -1,9 +1,10 @@
 import { defineAction } from "@agent-native/core/action";
 import { accessFilter } from "@agent-native/core/sharing";
-import { inArray } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../server/db/index.js";
 import {
+  latestScores,
   serializeHackathon,
   weightedTotal,
 } from "../server/db/podium.js";
@@ -36,20 +37,46 @@ export default defineAction({
     const db = getDb();
     // Only the caller's own boards (plus any explicitly shared with them).
     // Boards are private by design, so this is the user's own list.
+    // Ordered by deadline in SQL, soonest first, no deadline last.
     const all = await db
       .select()
       .from(hackathons)
-      .where(accessFilter(hackathons, hackathonShares));
+      .where(accessFilter(hackathons, hackathonShares))
+      .orderBy(sql`${hackathons.submissionDeadline} ASC NULLS LAST`);
     const ids = all.map((h) => h.id);
+    // Column-limited selects: only counts and the weighted total are
+    // computed here, so the requirement detail text and the score
+    // rationale/top-fix/user-note text are never fetched.
     const [allReqs, allScores, allRubric] = await Promise.all([
       ids.length > 0
-        ? db.select().from(requirements).where(inArray(requirements.hackathonId, ids))
+        ? db
+            .select({
+              hackathonId: requirements.hackathonId,
+              done: requirements.done,
+            })
+            .from(requirements)
+            .where(inArray(requirements.hackathonId, ids))
         : Promise.resolve([]),
       ids.length > 0
-        ? db.select().from(scores).where(inArray(scores.hackathonId, ids))
+        ? db
+            .select({
+              hackathonId: scores.hackathonId,
+              criterionId: scores.criterionId,
+              score: scores.score,
+              createdAt: scores.createdAt,
+            })
+            .from(scores)
+            .where(inArray(scores.hackathonId, ids))
         : Promise.resolve([]),
       ids.length > 0
-        ? db.select().from(rubricCriteria).where(inArray(rubricCriteria.hackathonId, ids))
+        ? db
+            .select({
+              hackathonId: rubricCriteria.hackathonId,
+              id: rubricCriteria.id,
+              weight: rubricCriteria.weight,
+            })
+            .from(rubricCriteria)
+            .where(inArray(rubricCriteria.hackathonId, ids))
         : Promise.resolve([]),
     ]);
     const reqsByHackathon = new Map<string, typeof allReqs>();
@@ -70,14 +97,8 @@ export default defineAction({
       list.push(c);
       rubricByHackathon.set(c.hackathonId, list);
     }
-    const sorted = [...all].sort((a, b) => {
-      if (!a.submissionDeadline && !b.submissionDeadline) return 0;
-      if (!a.submissionDeadline) return 1;
-      if (!b.submissionDeadline) return -1;
-      return a.submissionDeadline.getTime() - b.submissionDeadline.getTime();
-    });
     return {
-      hackathons: sorted.map((h) => {
+      hackathons: all.map((h) => {
         const reqs = reqsByHackathon.get(h.id) ?? [];
         const done = reqs.filter((r) => r.done).length;
         return {
@@ -85,8 +106,10 @@ export default defineAction({
           requirementCount: reqs.length,
           doneCount: done,
           openCount: reqs.length - done,
+          // Latest score per criterion only: a rescored criterion must not
+          // count twice, or the Home card total disagrees with the board.
           weightedTotal: weightedTotal(
-            scoresByHackathon.get(h.id) ?? [],
+            latestScores(scoresByHackathon.get(h.id) ?? []),
             rubricByHackathon.get(h.id) ?? [],
           ),
         };

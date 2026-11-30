@@ -8,6 +8,7 @@ import {
   milestones,
   requirements,
   rubricCriteria,
+  scores,
 } from "../server/db/schema.js";
 
 const categorySchema = z
@@ -125,14 +126,34 @@ export default defineAction({
           .set(values)
           .where(eq(hackathons.id, hackathonId));
       } else {
-        hackathonId = crypto.randomUUID();
-        await tx.insert(hackathons).values({
-          id: hackathonId,
-          ...values,
-          ownerEmail: owner.ownerEmail,
-          orgId: owner.orgId,
-        });
+        const newId = crypto.randomUUID();
+        await tx
+          .insert(hackathons)
+          .values({
+            id: newId,
+            ...values,
+            ownerEmail: owner.ownerEmail,
+            orgId: owner.orgId,
+          })
+          // Two concurrent imports can both miss the existing check above;
+          // the unique (owner_email, url) index makes the second insert a
+          // no-op, so re-read the id instead of trusting the generated one.
+          .onConflictDoNothing({
+            target: [hackathons.ownerEmail, hackathons.url],
+          });
+        const [row] = await tx
+          .select({ id: hackathons.id })
+          .from(hackathons)
+          .where(
+            and(
+              eq(hackathons.ownerEmail, owner.ownerEmail),
+              eq(hackathons.url, args.url),
+            ),
+          )
+          .limit(1);
+        hackathonId = row?.id ?? null;
       }
+      if (!hackathonId) fail("Failed to save hackathon");
 
       if (args.requirements !== undefined) {
         await tx
@@ -142,7 +163,7 @@ export default defineAction({
           await tx.insert(requirements).values(
             args.requirements.map((r, i) => ({
               id: crypto.randomUUID(),
-              hackathonId: hackathonId as string,
+              hackathonId,
               title: r.title,
               detail: r.detail ?? null,
               category: r.category,
@@ -164,7 +185,7 @@ export default defineAction({
           await tx.insert(milestones).values(
             args.milestones.map((m) => ({
               id: crypto.randomUUID(),
-              hackathonId: hackathonId as string,
+              hackathonId,
               label: m.label,
               at: new Date(m.at),
               ownerEmail: owner.ownerEmail,
@@ -177,11 +198,17 @@ export default defineAction({
         await tx
           .delete(rubricCriteria)
           .where(eq(rubricCriteria.hackathonId, hackathonId));
+        // The rubric is replaced with fresh criterion ids, so every score
+        // tied to the old criteria is orphaned (and would silently skew the
+        // weighted total). Clear the scores with the rubric.
+        await tx
+          .delete(scores)
+          .where(eq(scores.hackathonId, hackathonId));
         if (args.rubric.length > 0) {
           await tx.insert(rubricCriteria).values(
             args.rubric.map((c) => ({
               id: crypto.randomUUID(),
-              hackathonId: hackathonId as string,
+              hackathonId,
               name: c.name,
               weight: c.weight,
               description: c.description ?? null,

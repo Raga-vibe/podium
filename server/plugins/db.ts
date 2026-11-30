@@ -149,6 +149,25 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS live_url text;
 ALTER TABLE scores ADD COLUMN IF NOT EXISTS previous_score integer;
 `,
     },
+    {
+      version: 4,
+      name: "podium-score-uniqueness-and-indexes-v4",
+      sql: `
+-- One score per criterion per board, enforced by the database, not just by
+-- the delete-before-insert in save-scores. Dedupe first: keep the latest
+-- score per (hackathon, criterion) and drop the rest, so the unique index
+-- never fails on live data.
+DELETE FROM scores a USING scores b
+WHERE a.hackathon_id = b.hackathon_id
+  AND a.criterion_id = b.criterion_id
+  AND (a.created_at, a.id) < (b.created_at, b.id);
+CREATE UNIQUE INDEX IF NOT EXISTS scores_hackathon_id_criterion_id_uidx ON scores (hackathon_id, criterion_id);
+CREATE INDEX IF NOT EXISTS scores_criterion_id_idx ON scores (criterion_id);
+-- get-briefs filters by owner and orders by created_at DESC.
+CREATE INDEX IF NOT EXISTS briefs_owner_email_created_at_idx ON briefs (owner_email, created_at DESC);
+CREATE INDEX IF NOT EXISTS hackathons_owner_email_idx ON hackathons (owner_email);
+`,
+    },
   ],
   { table: "podium_app_migrations" },
 );

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://podium-82hb.onrender.com/sitemap.xml
+Sitemap: https://podium-fawn.vercel.app/sitemap.xml

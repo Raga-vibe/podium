@@ -52,13 +52,18 @@ export default defineAction({
 
     checks.push({
       label: "Requirements",
-      ok: open.length === 0,
+      // An empty board has nothing open, but it is not ready: there is
+      // nothing to submit yet.
+      ok: reqs.length > 0 && open.length === 0,
       detail:
-        open.length === 0
-          ? `${reqs.length} of ${reqs.length} requirements done`
-          : `${open.length} of ${reqs.length} requirements still open: ${open.slice(0, 3).map((r) => r.title).join("; ")}${open.length > 3 ? `; and ${open.length - 3} more` : ""}`,
+        reqs.length === 0
+          ? "No requirements on the board yet"
+          : open.length === 0
+            ? `${reqs.length} of ${reqs.length} requirements done`
+            : `${open.length} of ${reqs.length} requirements still open: ${open.slice(0, 3).map((r) => r.title).join("; ")}${open.length > 3 ? `; and ${open.length - 3} more` : ""}`,
     });
-    if (open.length > 0) fixes.push(`Finish ${open.length} open requirement${open.length === 1 ? "" : "s"} (next: ${open[0]?.title ?? "the next one"}).`);
+    if (reqs.length === 0) fixes.push("Add requirements to the board (or import the hackathon page).");
+    else if (open.length > 0) fixes.push(`Finish ${open.length} open requirement${open.length === 1 ? "" : "s"} (next: ${open[0]?.title ?? "the next one"}).`);
 
     checks.push({
       label: "Repo link",

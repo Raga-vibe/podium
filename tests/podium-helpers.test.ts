@@ -7,7 +7,7 @@ import {
   sortRequirementsByBoardOrder,
   weightedTotal,
 } from "../server/db/podium.js";
-import { formatDay, formatInZone, formatLocal } from "../app/lib/podium.js";
+import { formatInZone, formatLocal } from "../app/lib/podium.js";
 
 /** The official deadline, stored in UTC: Nov 9, 2026 11:59 PM PT. */
 const DEADLINE_ISO = "2026-11-10T07:59:00Z";
@@ -86,15 +86,13 @@ describe("deadline and timezone math", () => {
     expect(formatInZone(DEADLINE_ISO, null)).toBeNull();
   });
 
-  it("formatLocal and formatDay show the same UTC instant in the viewer zone with a zone label", () => {
+  it("formatLocal shows the UTC instant in the viewer zone with a zone label", () => {
     // The viewer zone is the test runner's local zone (Africa/Lagos here):
     // 07:59 UTC renders as 8:59 AM local. Assert the date and that a zone
     // label is present, not a specific zone, so the test is not tied to one TZ.
     const local = formatLocal(DEADLINE_ISO);
     expect(local).toContain("Nov 10");
     expect(local).toMatch(/(GMT|UTC|WAT|EST|PST|PDT)/);
-    expect(formatDay(DEADLINE_ISO)).toContain("Nov 10");
-    expect(formatDay(DEADLINE_ISO)).toMatch(/(GMT|UTC|WAT|EST|PST|PDT)/);
   });
 });
 

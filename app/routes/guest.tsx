@@ -1,6 +1,12 @@
 import { callAction } from "@agent-native/core/client/hooks";
+import { IconLoader2 } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+
+import {
+  HERMES_HACKATHON_URL,
+  sameHackathonUrl,
+} from "@/lib/podium";
 
 /**
  * Demo account for judges. It holds only demo boards. The demo password
@@ -9,21 +15,6 @@ import { Link } from "react-router";
  * redirects here to /home. Every guest entry resets the Builder.io board
  * and clears the Hermes board, so each judge starts from fresh boards.
  */
-
-/** The Hermes announcement URL, matching server/db/seed.ts. */
-const HERMES_HACKATHON_URL =
-  "https://x.com/nousresearch/status/2118094256438936062";
-
-function sameHackathonUrl(a: string, b: string): boolean {
-  const normalize = (value: string) =>
-    value
-      .trim()
-      .toLowerCase()
-      .replace(/^https?:\/\//, "")
-      .replace(/^www\./, "")
-      .replace(/\/+$/, "");
-  return normalize(a) === normalize(b);
-}
 
 export default function Guest() {
   const [status, setStatus] = useState("Signing you in to the demo…");
@@ -74,7 +65,7 @@ export default function Guest() {
         <p className="font-medium">Could not start the demo</p>
         <p className="mt-1 text-sm text-muted-foreground">{error}</p>
         <Link
-          to="/home"
+          to="/sign-in"
           className="mt-4 font-medium underline underline-offset-2"
         >
           Go to sign in
@@ -85,7 +76,14 @@ export default function Guest() {
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-4 text-center">
-      <p className="font-medium">{status}</p>
+      <p className="flex items-center gap-2 font-medium">
+        <IconLoader2 className="size-4 motion-safe:animate-spin" aria-hidden />
+        {status}
+      </p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        The demo signs you into the shared demo account and resets its
+        Builder.io and Hermes boards to a fresh state.
+      </p>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { sendToAgentChat } from "@agent-native/core/client/agent-chat";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 /** Shared Podium types (mirror the action outputs in actions/). */
 
@@ -109,13 +110,88 @@ export const REQUIREMENT_CATEGORIES = [
 export type RequirementCategory =
   (typeof REQUIREMENT_CATEGORIES)[number];
 
-/** Live clock that ticks once a second so countdowns stay fresh. */
-export function useNow(intervalMs = 1000): Date {
-  const [now, setNow] = useState(() => new Date());
+export const REQUIREMENT_CATEGORY_LABELS: Record<RequirementCategory, string> = {
+  build: "Build",
+  demo: "Demo",
+  submission: "Submission",
+  eligibility: "Eligibility",
+};
+
+/** The Nous Research Hermes Agent Plugin Hackathon announcement on X. Its
+ * url identifies a user's Hermes board. Matches server/db/seed.ts. */
+export const HERMES_HACKATHON_URL =
+  "https://x.com/nousresearch/status/2118094256438936062";
+
+/** The Builder.io Agent-Native Hackathon page. Its url identifies a user's
+ * Builder.io starter board. Matches server/db/seed.ts. */
+export const SEED_HACKATHON_URL = "https://www.builder.io/hackathon";
+
+export const DAY_MS = 86_400_000;
+export const HOUR_MS = 3_600_000;
+export const MINUTE_MS = 60_000;
+export const SECOND_MS = 1_000;
+
+// One shared clock for every countdown on the page, instead of one
+// setInterval per Countdown instance. Each subscriber only re-renders when
+// its own interval has elapsed, so a deadline days out ticks once a minute
+// while a deadline under a day away ticks every second.
+const clockListeners = new Set<(now: Date) => void>();
+let clockTimer: number | null = null;
+
+function ensureClock() {
+  if (clockTimer !== null) return;
+  clockTimer = window.setInterval(() => {
+    const now = new Date();
+    for (const listener of [...clockListeners]) listener(now);
+  }, SECOND_MS);
+}
+
+function stopClockIfIdle() {
+  if (clockListeners.size === 0 && clockTimer !== null) {
+    window.clearInterval(clockTimer);
+    clockTimer = null;
+  }
+}
+
+function useSharedClock(intervalMs: number, onTick: (now: Date) => void): void {
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), intervalMs);
-    return () => window.clearInterval(timer);
-  }, [intervalMs]);
+    let last = Date.now();
+    const listener = (n: Date) => {
+      if (n.getTime() - last >= intervalMs) {
+        last = n.getTime();
+        onTick(n);
+      }
+    };
+    clockListeners.add(listener);
+    ensureClock();
+    return () => {
+      clockListeners.delete(listener);
+      stopClockIfIdle();
+    };
+  }, [intervalMs, onTick]);
+}
+
+/** Live clock that ticks on the shared timer so countdowns stay fresh. */
+export function useNow(intervalMs = SECOND_MS): Date {
+  const [now, setNow] = useState(() => new Date());
+  useSharedClock(intervalMs, setNow);
+  return now;
+}
+
+/** Tick interval for a countdown: seconds are only shown when under a day
+ * away, so a deadline days out only needs a 60s tick. */
+export function countdownTickMs(deadlineIso: string | null, now: Date): number {
+  if (!deadlineIso) return MINUTE_MS;
+  const abs = Math.abs(new Date(deadlineIso).getTime() - now.getTime());
+  return abs >= DAY_MS ? MINUTE_MS : SECOND_MS;
+}
+
+/** Adaptive clock for a countdown: 60s ticks while days remain, 1s ticks
+ * under a day. Re-subscribes when the interval changes (once, when the
+ * deadline crosses the one-day mark). */
+export function useCountdownNow(deadlineIso: string | null): Date {
+  const [now, setNow] = useState(() => new Date());
+  useSharedClock(countdownTickMs(deadlineIso, now), setNow);
   return now;
 }
 
@@ -135,10 +211,10 @@ export function timeLeft(deadlineIso: string | null, now: Date): TimeLeft | null
   return {
     totalMs,
     overdue: totalMs < 0,
-    days: Math.floor(abs / 86_400_000),
-    hours: Math.floor((abs % 86_400_000) / 3_600_000),
-    minutes: Math.floor((abs % 3_600_000) / 60_000),
-    seconds: Math.floor((abs % 60_000) / 1000),
+    days: Math.floor(abs / DAY_MS),
+    hours: Math.floor((abs % DAY_MS) / HOUR_MS),
+    minutes: Math.floor((abs % HOUR_MS) / MINUTE_MS),
+    seconds: Math.floor((abs % MINUTE_MS) / SECOND_MS),
   };
 }
 
@@ -188,12 +264,9 @@ export function formatInZone(iso: string | null, timeZone: string | null): strin
   }
 }
 
-export function formatDay(iso: string | null): string {
-  if (!iso) return "";
-  return formatLocal(iso);
-}
-
-/** Ask the agent to do AI work, with the relevant ids as context. */
+/** Ask the agent to do AI work, with the relevant ids as context. The agent
+ * works in the chat panel, so confirm the send with a toast: without it the
+ * button looks dead on mobile, where the sidebar is a hidden drawer. */
 export function askAgent(message: string, context: Record<string, unknown>): void {
   sendToAgentChat({
     message,
@@ -201,10 +274,21 @@ export function askAgent(message: string, context: Record<string, unknown>): voi
     submit: true,
     openSidebar: true,
   });
+  toast.success("Sent to the agent. Watch the chat panel for the result.");
 }
 
+/** Latest score for a criterion (newest createdAt wins), mirroring the
+ * server's latestScores. A plain first-match find would read a stale score
+ * when a criterion was rescored. */
 export function scoreOf(scores: Score[], criterionId: string): Score | undefined {
-  return scores.find((s) => s.criterionId === criterionId);
+  let latest: Score | undefined;
+  for (const s of scores) {
+    if (s.criterionId !== criterionId) continue;
+    if (!latest || (s.createdAt ?? "") >= (latest.createdAt ?? "")) {
+      latest = s;
+    }
+  }
+  return latest;
 }
 
 /**
@@ -227,9 +311,22 @@ export function weakestCriterion(
   criteria: RubricCriterion[],
   scores: Score[],
 ): { criterion: RubricCriterion; score: Score } | null {
+  // Latest score per criterion (newest createdAt wins), mirroring the
+  // server's latestScores: a plain first-match find would read a stale
+  // score when a criterion was rescored.
+  const latestByCriterion = new Map<string, Score>();
+  for (const score of scores) {
+    const current = latestByCriterion.get(score.criterionId);
+    if (
+      !current ||
+      (score.createdAt ?? "") >= (current.createdAt ?? "")
+    ) {
+      latestByCriterion.set(score.criterionId, score);
+    }
+  }
   let weakest: { criterion: RubricCriterion; score: Score } | null = null;
   for (const criterion of criteria) {
-    const score = scoreOf(scores, criterion.id);
+    const score = latestByCriterion.get(criterion.id);
     if (!score) continue;
     if (!weakest || score.score < weakest.score.score) {
       weakest = { criterion, score };

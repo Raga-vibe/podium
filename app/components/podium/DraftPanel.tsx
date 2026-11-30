@@ -23,17 +23,32 @@ export function DraftPanel({
 }) {
   const [body, setBody] = useState(initialBody ?? "");
   const [copied, setCopied] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  // The agent's newer draft, held aside while the user has unsaved edits:
+  // syncing it in would wipe what they are typing.
+  const [agentUpdate, setAgentUpdate] = useState<string | null>(null);
   const save = useActionMutation("save-draft");
 
   useEffect(() => {
+    if (dirty) {
+      if (initialBody !== null && initialBody !== body) {
+        setAgentUpdate(initialBody);
+      }
+      return;
+    }
     setBody(initialBody ?? "");
-  }, [initialBody]);
+    setAgentUpdate(null);
+  }, [initialBody, dirty, body]);
 
   function saveDraft() {
     save.mutate(
       { hackathonId, body },
       {
-        onSuccess: () => toast.success("Draft saved."),
+        onSuccess: () => {
+          setDirty(false);
+          setAgentUpdate(null);
+          toast.success("Draft saved.");
+        },
         onError: (error) =>
           toast.error(actionErrorMessage(error) ?? "Could not save the draft."),
       },
@@ -82,7 +97,13 @@ export function DraftPanel({
         >
           <IconSparkles className="size-4" aria-hidden /> Draft submission
         </Button>
-        <Button variant="outline" className="h-10 rounded-full px-4" onClick={saveDraft} disabled={save.isPending}>
+        <Button
+          variant="outline"
+          className="h-10 rounded-full px-4"
+          onClick={saveDraft}
+          disabled={save.isPending || !body.trim()}
+          title={!body.trim() ? "Write something first" : undefined}
+        >
           {save.isPending ? "Saving…" : "Save draft"}
         </Button>
         <Button variant="outline" className="h-10 rounded-full px-4" onClick={() => void copy()} disabled={!body}>
@@ -116,9 +137,37 @@ export function DraftPanel({
           ) : null}
         </p>
       ) : null}
+      {agentUpdate !== null ? (
+        <p className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          The agent updated this draft while you were editing.
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 rounded-full"
+            onClick={() => {
+              setBody(agentUpdate);
+              setDirty(false);
+              setAgentUpdate(null);
+            }}
+          >
+            Load agent version
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 rounded-full"
+            onClick={() => setAgentUpdate(null)}
+          >
+            Keep mine
+          </Button>
+        </p>
+      ) : null}
       <textarea
         value={body}
-        onChange={(event) => setBody(event.target.value)}
+        onChange={(event) => {
+          setBody(event.target.value);
+          setDirty(true);
+        }}
         placeholder="Your submission draft will appear here. Click “Draft submission” and the agent writes it from your board and project, or write it yourself."
         rows={10}
         aria-label="Submission draft"

@@ -1,4 +1,4 @@
-import { defineAction } from "@agent-native/core/action";
+import { defineAction, fail } from "@agent-native/core/action";
 import { z } from "zod";
 import { getOwner, requireHackathon } from "../server/db/access.js";
 import { getDb } from "../server/db/index.js";
@@ -19,7 +19,8 @@ export default defineAction({
     const db = getDb();
     const owner = getOwner();
     if (hackathonId) {
-      await requireHackathon(hackathonId, "viewer");
+      // Saving a brief is a write, so it needs editor access, not viewer.
+      await requireHackathon(hackathonId, "editor");
     }
     const [row] = await db
       .insert(briefs)
@@ -32,7 +33,7 @@ export default defineAction({
       })
       .returning();
     if (!row) {
-      throw new Error("Failed to save brief");
+      fail("Failed to save brief");
     }
     return { id: row.id, createdAt: iso(row.createdAt) };
   },

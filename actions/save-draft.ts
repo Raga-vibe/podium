@@ -10,7 +10,13 @@ export default defineAction({
   description: "Save (create or replace) the submission draft for a hackathon.",
   schema: z.object({
     hackathonId: z.string().describe("Hackathon id"),
-    body: z.string().min(1).describe("Draft body"),
+    // Whitespace-only bodies slip through min(1) and then count as a saved
+    // draft (check-readiness trims), so reject them here.
+    body: z
+      .string()
+      .min(1)
+      .refine((s) => s.trim().length > 0, "Draft body cannot be empty")
+      .describe("Draft body"),
   }),
   outputSchema: z.object({
     hackathonId: z.string().describe("Hackathon id"),

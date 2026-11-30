@@ -20,7 +20,7 @@ export default function NotFound() {
       <div className="mt-6 flex gap-2">
         <Link
           to="/"
-          className="h-10 rounded-full bg-[#ff4800] px-5 font-semibold text-white hover:bg-[#ff5e23] inline-flex items-center"
+          className="h-10 rounded-full bg-signal-orange px-5 font-semibold text-white hover:bg-ember inline-flex items-center"
         >
           Go to Podium
         </Link>

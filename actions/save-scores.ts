@@ -61,17 +61,31 @@ export default defineAction({
         ),
       );
     const criterionIds = new Set(criteria.map((c) => c.id));
+    const seen = new Set<string>();
     for (const s of inputScores) {
       if (!criterionIds.has(s.criterionId)) {
         fail(`Criterion not found for this hackathon: ${s.criterionId}`);
       }
+      // A duplicated criterion in one call would silently save twice and
+      // leave two rows for one criterion.
+      if (seen.has(s.criterionId)) {
+        fail(`Duplicate score for criterion: ${s.criterionId}`);
+      }
+      seen.add(s.criterionId);
     }
     await db.transaction(async (tx) => {
       for (const s of inputScores) {
+        // Scoped by hackathon as well as criterion: a criterion id alone
+        // must never match a score on another board.
         const [existing] = await tx
           .select()
           .from(scores)
-          .where(eq(scores.criterionId, s.criterionId))
+          .where(
+            and(
+              eq(scores.hackathonId, hackathonId),
+              eq(scores.criterionId, s.criterionId),
+            ),
+          )
           .limit(1);
         // The old note was a disagreement with the old score. The rescore
         // answers it, so it is cleared: otherwise the rescored criterion

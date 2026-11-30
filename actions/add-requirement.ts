@@ -1,5 +1,5 @@
 import { defineAction, fail } from "@agent-native/core/action";
-import { asc, eq } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { getOwner, requireHackathon } from "../server/db/access.js";
 import { getDb } from "../server/db/index.js";
@@ -42,12 +42,8 @@ export default defineAction({
     const db = getDb();
     const owner = getOwner();
     await requireHackathon(hackathonId, "editor");
-    const existing = await db
-      .select({ order: requirements.order })
-      .from(requirements)
-      .where(eq(requirements.hackathonId, hackathonId))
-      .orderBy(asc(requirements.order));
-    const maxOrder = existing.reduce((m, r) => Math.max(m, r.order), -1);
+    // The next order is computed inside the insert, not read-then-inserted:
+    // two concurrent adds would otherwise read the same max and collide.
     const [row] = await db
       .insert(requirements)
       .values({
@@ -59,7 +55,7 @@ export default defineAction({
         done: false,
         source,
         status: "accepted",
-        order: maxOrder + 1,
+        order: sql`(SELECT COALESCE(MAX(${requirements.order}), -1) + 1 FROM ${requirements} WHERE ${requirements.hackathonId} = ${hackathonId})`,
         ownerEmail: owner.ownerEmail,
         orgId: owner.orgId,
       })

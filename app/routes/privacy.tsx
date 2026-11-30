@@ -49,7 +49,7 @@ export default function Privacy() {
             Podium has no advertising, no third-party analytics and no
             cross-site tracking. We do not sell your data, and we do not share
             it with anyone except the hosting provider that runs the app and
-            its database (Render), which stores it only to operate the
+            its database (Vercel and Neon), which stores it only to operate the
             service.
           </p>
         </section>

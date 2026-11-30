@@ -88,7 +88,7 @@ function makeProject(over: Partial<ProjectRow> = {}): ProjectRow {
     pitch: "Turn any hackathon page into a live mission board.",
     repoUrl: "https://github.com/Raga-vibe/podium",
     demoUrl: null,
-    liveUrl: "https://podium-82hb.onrender.com",
+    liveUrl: "https://podium-fawn.vercel.app",
     ownerEmail: "owner@example.com",
     orgId: null,
     visibility: "private",

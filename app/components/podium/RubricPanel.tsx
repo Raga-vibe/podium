@@ -7,7 +7,7 @@ import {
   IconSparkles,
   IconWand,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { selectItem } from "@/components/podium/selection";
@@ -43,6 +43,16 @@ function CriterionCard({
   const addNote = useActionMutation("add-score-note");
   const addRequirement = useActionMutation("add-requirement");
   const topFix = score?.topFix ?? null;
+  // The note is local state; after a rescore the new score has no note
+  // (the rescore clears it), so reset the input when the score is replaced,
+  // or the old disagreement text lingers in the next Disagree form.
+  const lastScoreId = useRef(score?.id);
+  useEffect(() => {
+    if (score?.id !== lastScoreId.current) {
+      lastScoreId.current = score?.id;
+      setNote(score?.userNote ?? "");
+    }
+  }, [score?.id, score?.userNote]);
 
   function submitNote(event: React.FormEvent) {
     event.preventDefault();
@@ -74,13 +84,13 @@ function CriterionCard({
         <p className="text-sm font-medium">
           {criterion.name}
           {weakest ? (
-            <span className="ml-2 rounded-full bg-signal-orange/15 px-2 py-0.5 text-xs font-medium text-ember">
+            <span className="ml-2 rounded-full bg-signal-orange/15 px-2 py-0.5 text-xs font-medium text-burnt-orange dark:text-ember">
               Weakest
             </span>
           ) : null}
           {score?.state === "disputed" ? (
             <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              Disputed — awaiting rescore
+              Disputed, awaiting rescore
             </span>
           ) : null}
         </p>
@@ -114,7 +124,7 @@ function CriterionCard({
       ) : null}
       {score?.topFix ? (
         <p className="mt-1 text-sm">
-          <span className="font-medium text-ember">Top fix: </span>
+          <span className="font-medium text-burnt-orange dark:text-ember">Top fix: </span>
           {score.topFix}
         </p>
       ) : null}
@@ -138,12 +148,12 @@ function CriterionCard({
                 onChange={(event) => setNote(event.target.value)}
                 placeholder="What do you disagree with?"
                 aria-label={`Disagreement note for ${criterion.name}`}
-                className="h-8 flex-1"
+                className="h-10 flex-1"
               />
               <Button
                 type="submit"
                 size="sm"
-                className="h-8 rounded-full bg-signal-orange px-4 font-medium text-white hover:bg-ember"
+                className="h-10 rounded-full bg-signal-orange px-4 font-medium text-white hover:bg-ember"
                 disabled={addNote.isPending || note.trim().length === 0}
               >
                 Rescore
@@ -152,7 +162,7 @@ function CriterionCard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="h-8"
+                className="h-10"
                 onClick={() => setDisagreeing(false)}
               >
                 Cancel
@@ -162,7 +172,7 @@ function CriterionCard({
             <Button
               size="sm"
               variant="ghost"
-              className="h-7 px-2 text-xs"
+              className="h-9 px-3 text-xs"
               onClick={(event) => {
                 event.stopPropagation();
                 onSelect();
@@ -177,7 +187,7 @@ function CriterionCard({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 px-2 text-xs"
+            className="h-9 px-3 text-xs"
             disabled={addRequirement.isPending}
             onClick={(event) => {
               event.stopPropagation();

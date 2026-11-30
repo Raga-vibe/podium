@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { fail } from "@agent-native/core/action";
 
 import { getOwner } from "./access.js";
 import { getDb } from "./index.js";
@@ -209,19 +210,34 @@ async function insertRubric(
   );
 }
 
-async function insertSeedRows(tx: Tx, hackathonId: string, owner: Owner): Promise<void> {
-  await tx.insert(hackathons).values({
-    id: hackathonId,
-    name: "Builder.io Agent-Native Hackathon",
-    url: SEED_HACKATHON_URL,
-    organizer: "Builder.io",
-    organizerTimezone: "America/Los_Angeles",
-    submissionDeadline: new Date(DEADLINE),
-    prizeSummary:
-      "Prizes for the top agent-native apps built on the Agent-Native framework (see hackathon page for details)",
-    ownerEmail: owner.ownerEmail,
-    orgId: owner.orgId,
-  });
+async function insertSeedHackathonRow(
+  tx: Tx,
+  hackathonId: string,
+  owner: Owner,
+): Promise<void> {
+  // onConflictDoNothing on the per-owner URL unique index: two concurrent
+  // seeds can both miss the existing check above, and without this the
+  // second insert dies on the unique index with a raw 500.
+  await tx
+    .insert(hackathons)
+    .values({
+      id: hackathonId,
+      name: "Builder.io Agent-Native Hackathon",
+      url: SEED_HACKATHON_URL,
+      organizer: "Builder.io",
+      organizerTimezone: "America/Los_Angeles",
+      submissionDeadline: new Date(DEADLINE),
+      prizeSummary:
+        "Prizes for the top agent-native apps built on the Agent-Native framework (see hackathon page for details)",
+      ownerEmail: owner.ownerEmail,
+      orgId: owner.orgId,
+    })
+    .onConflictDoNothing({
+      target: [hackathons.ownerEmail, hackathons.url],
+    });
+}
+
+async function insertSeedChildren(tx: Tx, hackathonId: string, owner: Owner): Promise<void> {
   await insertRequirements(tx, hackathonId, owner, SEED_REQUIREMENTS);
   await tx.insert(milestones).values({
     id: crypto.randomUUID(),
@@ -259,6 +275,8 @@ async function findMyStarterBoard(ownerEmail: string): Promise<{ id: string } | 
  * Ensure the current user has their own Builder.io starter board. Creates
  * it (fresh id, owned by them) when they don't have one; does nothing when
  * they already do. Boards are never shared: every user gets their own copy.
+ * The insert is conflict-safe: two concurrent seeds both miss the check
+ * above, and the loser re-reads the winner's board instead of failing.
  */
 export async function seedBuilderHackathon(): Promise<{
   seeded: boolean;
@@ -276,24 +294,52 @@ export async function seedBuilderHackathon(): Promise<{
   }
   const hackathonId = crypto.randomUUID();
   const db = getDb();
-  await db.transaction(async (tx) => {
-    await insertSeedRows(tx, hackathonId, owner);
+  const landed = await db.transaction(async (tx) => {
+    await insertSeedHackathonRow(tx, hackathonId, owner);
+    const [row] = await tx
+      .select({ id: hackathons.id })
+      .from(hackathons)
+      .where(eq(hackathons.id, hackathonId))
+      .limit(1);
+    if (!row) return false;
+    await insertSeedChildren(tx, hackathonId, owner);
+    return true;
   });
+  if (!landed) {
+    const again = await findMyStarterBoard(owner.ownerEmail);
+    return {
+      seeded: false,
+      reason: "you already have the Builder.io board",
+      ...(again?.id ? { hackathonId: again.id } : {}),
+    };
+  }
   return { seeded: true, hackathonId };
 }
 
-async function insertHermesRows(tx: Tx, hackathonId: string, owner: Owner): Promise<void> {
-  await tx.insert(hackathons).values({
-    id: hackathonId,
-    name: "Hermes Agent Plugin Hackathon",
-    url: HERMES_HACKATHON_URL,
-    organizer: "Nous Research",
-    organizerTimezone: "America/New_York",
-    submissionDeadline: new Date(HERMES_DEADLINE),
-    prizeSummary: "$20,000 in prizes (see announcement for details)",
-    ownerEmail: owner.ownerEmail,
-    orgId: owner.orgId,
-  });
+async function insertHermesHackathonRow(
+  tx: Tx,
+  hackathonId: string,
+  owner: Owner,
+): Promise<void> {
+  await tx
+    .insert(hackathons)
+    .values({
+      id: hackathonId,
+      name: "Hermes Agent Plugin Hackathon",
+      url: HERMES_HACKATHON_URL,
+      organizer: "Nous Research",
+      organizerTimezone: "America/New_York",
+      submissionDeadline: new Date(HERMES_DEADLINE),
+      prizeSummary: "$20,000 in prizes (see announcement for details)",
+      ownerEmail: owner.ownerEmail,
+      orgId: owner.orgId,
+    })
+    .onConflictDoNothing({
+      target: [hackathons.ownerEmail, hackathons.url],
+    });
+}
+
+async function insertHermesChildren(tx: Tx, hackathonId: string, owner: Owner): Promise<void> {
   await insertRequirements(tx, hackathonId, owner, HERMES_REQUIREMENTS);
   await tx.insert(milestones).values({
     id: crypto.randomUUID(),
@@ -321,6 +367,7 @@ async function findMyHermesBoard(ownerEmail: string): Promise<{ id: string } | n
  * Ensure the current user has their own Hermes board. Creates it (fresh id,
  * owned by them) when they don't have one; does nothing when they already
  * do. Mirrors the Builder.io starter board, so the board list is general.
+ * Conflict-safe like seedBuilderHackathon.
  */
 export async function seedHermesHackathon(): Promise<{
   seeded: boolean;
@@ -338,9 +385,25 @@ export async function seedHermesHackathon(): Promise<{
   }
   const hackathonId = crypto.randomUUID();
   const db = getDb();
-  await db.transaction(async (tx) => {
-    await insertHermesRows(tx, hackathonId, owner);
+  const landed = await db.transaction(async (tx) => {
+    await insertHermesHackathonRow(tx, hackathonId, owner);
+    const [row] = await tx
+      .select({ id: hackathons.id })
+      .from(hackathons)
+      .where(eq(hackathons.id, hackathonId))
+      .limit(1);
+    if (!row) return false;
+    await insertHermesChildren(tx, hackathonId, owner);
+    return true;
   });
+  if (!landed) {
+    const again = await findMyHermesBoard(owner.ownerEmail);
+    return {
+      seeded: false,
+      reason: "you already have the Hermes board",
+      ...(again?.id ? { hackathonId: again.id } : {}),
+    };
+  }
   return { seeded: true, hackathonId };
 }
 
@@ -348,13 +411,19 @@ export async function seedHermesHackathon(): Promise<{
  * Ensure the current user has both starter boards: Builder.io and Hermes.
  * Creates whichever is missing; does nothing for boards they already have.
  * This is what makes the board list general instead of Builder.io only.
+ * Pass skipHermes when the user cleared the Hermes board on purpose: it
+ * stays cleared instead of coming back on the next Home visit.
  */
-export async function seedStarterBoards(): Promise<{
+export async function seedStarterBoards(options?: {
+  skipHermes?: boolean;
+}): Promise<{
   seeded: boolean;
   hackathonIds: string[];
 }> {
   const builder = await seedBuilderHackathon();
-  const hermes = await seedHermesHackathon();
+  const hermes = options?.skipHermes
+    ? { seeded: false, hackathonId: undefined as string | undefined }
+    : await seedHermesHackathon();
   const hackathonIds = [
     ...(builder.hackathonId ? [builder.hackathonId] : []),
     ...(hermes.hackathonId ? [hermes.hackathonId] : []),
@@ -371,11 +440,11 @@ export async function seedStarterBoards(): Promise<{
  * The board's own requirements are kept: on the live board they are the
  * seven real rules imported from the hackathon page, which are better demo
  * content than the five generic seed rows. They are set back to open and
- * accepted; scores, draft and briefs are cleared; the project is restored to
- * Podium and the rubric is restored to the official judging criteria.
- * Milestones are the hackathon's facts, so they stay. If the board has no
+ * accepted; scores, draft and briefs are cleared; the milestone, project
+ * and rubric are restored to the seed state. If the board has no
  * requirements at all, the seed set is inserted instead. Other hackathons
- * are never touched.
+ * are never touched. Every child write is scoped to the board AND the
+ * owner, so a board id alone can never touch another user's rows.
  */
 export async function resetSeededHackathon(): Promise<{ hackathonId: string }> {
   const owner = getOwner();
@@ -384,28 +453,60 @@ export async function resetSeededHackathon(): Promise<{ hackathonId: string }> {
   if (!found) {
     const seeded = await seedBuilderHackathon();
     if (!seeded.hackathonId) {
-      throw new Error("Could not seed the demo board");
+      fail("Could not seed the demo board");
     }
     return { hackathonId: seeded.hackathonId };
   }
   const hackathonId = found.id;
   await db.transaction(async (tx) => {
+    const scope = and(
+      eq(requirements.hackathonId, hackathonId),
+      eq(requirements.ownerEmail, owner.ownerEmail),
+    );
     await tx
       .update(requirements)
       .set({ done: false, status: "accepted" })
-      .where(eq(requirements.hackathonId, hackathonId));
+      .where(scope);
     const remaining = await tx
       .select({ id: requirements.id })
       .from(requirements)
-      .where(eq(requirements.hackathonId, hackathonId))
+      .where(scope)
       .limit(1);
     if (remaining.length === 0) {
       await insertRequirements(tx, hackathonId, owner, SEED_REQUIREMENTS);
     }
-    await tx.delete(scores).where(eq(scores.hackathonId, hackathonId));
-    await tx.delete(drafts).where(eq(drafts.hackathonId, hackathonId));
-    await tx.delete(briefs).where(eq(briefs.hackathonId, hackathonId));
-    await tx.delete(projects).where(eq(projects.hackathonId, hackathonId));
+    await tx
+      .delete(scores)
+      .where(
+        and(
+          eq(scores.hackathonId, hackathonId),
+          eq(scores.ownerEmail, owner.ownerEmail),
+        ),
+      );
+    await tx
+      .delete(drafts)
+      .where(
+        and(
+          eq(drafts.hackathonId, hackathonId),
+          eq(drafts.ownerEmail, owner.ownerEmail),
+        ),
+      );
+    await tx
+      .delete(briefs)
+      .where(
+        and(
+          eq(briefs.hackathonId, hackathonId),
+          eq(briefs.ownerEmail, owner.ownerEmail),
+        ),
+      );
+    await tx
+      .delete(projects)
+      .where(
+        and(
+          eq(projects.hackathonId, hackathonId),
+          eq(projects.ownerEmail, owner.ownerEmail),
+        ),
+      );
     await tx.insert(projects).values({
       id: crypto.randomUUID(),
       hackathonId,
@@ -417,8 +518,33 @@ export async function resetSeededHackathon(): Promise<{ hackathonId: string }> {
       ownerEmail: owner.ownerEmail,
       orgId: owner.orgId,
     });
-    await tx.delete(rubricCriteria).where(eq(rubricCriteria.hackathonId, hackathonId));
+    await tx
+      .delete(rubricCriteria)
+      .where(
+        and(
+          eq(rubricCriteria.hackathonId, hackathonId),
+          eq(rubricCriteria.ownerEmail, owner.ownerEmail),
+        ),
+      );
     await insertRubric(tx, hackathonId, owner, SEED_RUBRIC);
+    // The milestone is a seed fact (submissions close), so restore it too
+    // instead of leaving a deleted milestone gone after a reset.
+    await tx
+      .delete(milestones)
+      .where(
+        and(
+          eq(milestones.hackathonId, hackathonId),
+          eq(milestones.ownerEmail, owner.ownerEmail),
+        ),
+      );
+    await tx.insert(milestones).values({
+      id: crypto.randomUUID(),
+      hackathonId,
+      label: "Submissions close",
+      at: new Date(DEADLINE),
+      ownerEmail: owner.ownerEmail,
+      orgId: owner.orgId,
+    });
   });
   return { hackathonId };
 }

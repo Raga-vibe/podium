@@ -53,8 +53,8 @@ Live at **https://podium-fawn.vercel.app**, hosted on Vercel with a Neon Postgre
 ## Evidence
 
 - Submitted Nov 9, 2026 to the Builder.io Agent-Native Hackathon. Winners were announced Nov 13, 2026; Podium did not win.
-- I built it during the hackathon from the Agent-Native Chat template, scaffolded Nov 5, 2026: the 8-table Postgres schema and migrations, 27 actions, 5 skills, the landing page, the Home page with import bar and Today card, the hackathon page with mission board, rubric coach, timeline, project drawer and submission draft, calendar export, and daily-brief settings.
-- 22 tests covering weighted totals, board order, timezone math and `.ics` generation (`pnpm test`).
+- I built it during the hackathon from the Agent-Native Chat template, scaffolded Nov 5, 2026: the 8-table Postgres schema and migrations, 28 actions, 5 skills, the landing page, the Home page with import bar and Today card, the hackathon page with mission board, rubric coach, timeline, project drawer and submission draft, calendar export, and daily-brief settings.
+- 42 tests in 5 files covering weighted totals, board order, timezone math, `.ics` generation, and the overdue-deadline math (`pnpm test`).
 - The demo path above runs end to end on the live site: import, tick, score, rescore, draft, calendar export, readiness check.
 
 ## Live vs simulated
@@ -63,7 +63,7 @@ Live at **https://podium-fawn.vercel.app**, hosted on Vercel with a Neon Postgre
 | --- | --- |
 | Mission board, rubric coach, timeline, project drawer, submission draft | Live |
 | Calendar export (`.ics` with 24h and 2h alerts) | Live |
-| Daily brief (in-app Today card, settings on the card) | Live, recurring job is created in Settings, Automations |
+| Daily brief (in-app Today card, settings on the card) | Live in-app; the recurring job is a manual step in Settings, Automations and is not created yet |
 | Agent reasoning (Builder.io, or a custom LLM key) | Live when a key is connected; the hosted app has a deployment key for signed-in users |
 | Email / Google Calendar sync | Not built, deliberately deferred until the demo flow is flawless |
 
@@ -97,10 +97,16 @@ pnpm action whats-left --hackathonId <id>
 pnpm action export-calendar --hackathonId <id>
 ```
 
-Deployment (Vercel + Neon):
+Deployment (Vercel + Neon): the Vercel project runs the build command from
+`vercel.json`, which builds and migrates in one step:
 
 ```bash
-NITRO_PRESET=vercel pnpm build
+pnpm install --ignore-scripts && pnpm build && pnpm migrate:production
+```
+
+For a manual deploy, run the same build and migrate, then:
+
+```bash
 npx vercel deploy --prebuilt --prod
 ```
 
@@ -112,7 +118,7 @@ Required env vars: `DATABASE_URL` (Neon pooled), `DATABASE_URL_UNPOOLED` (Neon d
 pnpm test
 ```
 
-22 tests in `tests/`: weighted score totals, board ordering, timezone math, and `.ics` generation.
+42 tests in `tests/`: weighted score totals, board ordering, timezone math, `.ics` generation, and the overdue-deadline math.
 
 ## Limitations
 

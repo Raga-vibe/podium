@@ -2,7 +2,7 @@ import {
   actionErrorMessage,
   useActionMutation,
 } from "@agent-native/core/client/hooks";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -35,17 +35,42 @@ export function ProjectDrawer({
   const [repoUrl, setRepoUrl] = useState(project?.repoUrl ?? "");
   const [demoUrl, setDemoUrl] = useState(project?.demoUrl ?? "");
   const [liveUrl, setLiveUrl] = useState(project?.liveUrl ?? "");
+  const [urlErrors, setUrlErrors] = useState<{
+    repo?: string | undefined;
+    demo?: string | undefined;
+    live?: string | undefined;
+  }>({});
   const save = useActionMutation("save-project");
 
+  // Sync the form only when the drawer opens. Syncing on every project
+  // change would wipe what the user is typing when the agent saves the
+  // project (or a refetch lands) while the drawer is open.
+  const wasOpen = useRef(open);
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpen.current) {
       setName(project?.name ?? "");
       setPitch(project?.pitch ?? "");
       setRepoUrl(project?.repoUrl ?? "");
       setDemoUrl(project?.demoUrl ?? "");
       setLiveUrl(project?.liveUrl ?? "");
+      setUrlErrors({});
     }
+    wasOpen.current = open;
   }, [open, project]);
+
+  function validateUrl(value: string): string | undefined {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    try {
+      const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return "Use an http or https link.";
+      }
+      return undefined;
+    } catch {
+      return "That does not look like a URL.";
+    }
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -54,6 +79,14 @@ export function ProjectDrawer({
       toast.error("Give your project a name first.");
       return;
     }
+    // Inline URL validation: a bad link is caught here, not after submit.
+    const errors = {
+      repo: validateUrl(repoUrl),
+      demo: validateUrl(demoUrl),
+      live: validateUrl(liveUrl),
+    };
+    setUrlErrors(errors);
+    if (errors.repo || errors.demo || errors.live) return;
     save.mutate(
       {
         hackathonId,
@@ -118,7 +151,14 @@ export function ProjectDrawer({
               placeholder="https://github.com/you/project"
               autoComplete="off"
               className="h-11 rounded-lg"
+              aria-invalid={Boolean(urlErrors.repo)}
+              aria-describedby={urlErrors.repo ? "project-repo-error" : undefined}
             />
+            {urlErrors.repo ? (
+              <p id="project-repo-error" role="alert" className="text-xs text-red-600 dark:text-red-400">
+                {urlErrors.repo}
+              </p>
+            ) : null}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="project-demo">Demo URL (Clips)</Label>
@@ -131,7 +171,14 @@ export function ProjectDrawer({
               placeholder="https://your-demo-clip-link"
               autoComplete="off"
               className="h-11 rounded-lg"
+              aria-invalid={Boolean(urlErrors.demo)}
+              aria-describedby={urlErrors.demo ? "project-demo-error" : undefined}
             />
+            {urlErrors.demo ? (
+              <p id="project-demo-error" role="alert" className="text-xs text-red-600 dark:text-red-400">
+                {urlErrors.demo}
+              </p>
+            ) : null}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="project-live">Live URL</Label>
@@ -144,7 +191,14 @@ export function ProjectDrawer({
               placeholder="https://your-deployed-app"
               autoComplete="off"
               className="h-11 rounded-lg"
+              aria-invalid={Boolean(urlErrors.live)}
+              aria-describedby={urlErrors.live ? "project-live-error" : undefined}
             />
+            {urlErrors.live ? (
+              <p id="project-live-error" role="alert" className="text-xs text-red-600 dark:text-red-400">
+                {urlErrors.live}
+              </p>
+            ) : null}
           </div>
           <Button
             type="submit"

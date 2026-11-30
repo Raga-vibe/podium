@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireHackathon } from "../server/db/access.js";
 import { getDb } from "../server/db/index.js";
 import {
+  computeTimeLeft,
   latestScores,
   serializeRequirement,
   sortRequirementsByBoardOrder,
@@ -28,8 +29,9 @@ export default defineAction({
     deadline: z.string().nullable().describe("Submission deadline as an ISO string, or null"),
     timeLeft: z
       .object({
-        days: z.number().describe("Whole days left until the deadline"),
+        days: z.number().describe("Whole days left until the deadline (absolute distance when overdue)"),
         hours: z.number().describe("Remaining whole hours after the days"),
+        overdue: z.boolean().describe("True when the deadline has passed; days/hours are then the time since the deadline"),
       })
       .nullable()
       .describe("Time left until the deadline, or null when no deadline is set"),
@@ -72,14 +74,7 @@ export default defineAction({
     const open = sortRequirementsByBoardOrder(all.filter((r) => !r.done));
     const done = all.length - open.length;
     const weakest = weakestCriterion(rubric, latestScores(scoreRows));
-    let timeLeft: { days: number; hours: number } | null = null;
-    if (hackathon.submissionDeadline) {
-      const diffMs =
-        hackathon.submissionDeadline.getTime() - Date.now();
-      const days = Math.floor(diffMs / 86400000);
-      const hours = Math.floor((diffMs - days * 86400000) / 3600000);
-      timeLeft = { days, hours };
-    }
+    const timeLeft = computeTimeLeft(hackathon.submissionDeadline);
     return {
       hackathonId,
       open: open.map(serializeRequirement),

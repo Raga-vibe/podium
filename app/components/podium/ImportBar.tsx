@@ -41,7 +41,8 @@ export function ImportBar() {
     const trimmed = url.trim();
     let parsed: URL;
     try {
-      parsed = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
+      // Case-insensitive scheme check: "HTTP://…" is a valid URL.
+      parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
     } catch {
       setError("That does not look like a URL. Paste the full hackathon page link.");
       return;
@@ -85,7 +86,7 @@ export function ImportBar() {
         </Button>
       </form>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-400">
+        <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
           {error}
         </p>
       ) : null}

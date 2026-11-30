@@ -16,26 +16,34 @@ export default defineAction({
   outputSchema: requirementOutputSchema,
   run: async ({ id, done }) => {
     const db = getDb();
-    const [existing] = await db
-      .select()
-      .from(requirements)
-      .where(eq(requirements.id, id))
-      .limit(1);
-    if (!existing) fail(`Requirement not found: ${id}`, { statusCode: 404 });
-    await requireHackathon(existing.hackathonId, "editor");
-    const targetDone = done ?? !existing.done;
-    // A proposed requirement marked done is accepted as part of the same
-    // step: ticking it is the user confirming it. Without this, a proposed
-    // row could sit done-but-unreviewed, an invalid state the board and
-    // the agent would then have to interpret (see server/db/states.ts).
-    const targetStatus =
-      targetDone && existing.status === "proposed" ? "accepted" : existing.status;
-    const [row] = await db
-      .update(requirements)
-      .set({ done: targetDone, status: targetStatus })
-      .where(eq(requirements.id, id))
-      .returning();
-    if (!row) fail(`Requirement not found: ${id}`, { statusCode: 404 });
+    // The flip is read-modify-write: lock the row inside a transaction so
+    // two concurrent flips cannot both read the same state and land on the
+    // same value. An explicit `done` is idempotent and needs no lock, but
+    // the locked path is the same code either way.
+    const row = await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select()
+        .from(requirements)
+        .where(eq(requirements.id, id))
+        .for("update")
+        .limit(1);
+      if (!locked) fail(`Requirement not found: ${id}`, { statusCode: 404 });
+      await requireHackathon(locked.hackathonId, "editor");
+      const targetDone = done ?? !locked.done;
+      // A proposed requirement marked done is accepted as part of the same
+      // step: ticking it is the user confirming it. Without this, a proposed
+      // row could sit done-but-unreviewed, an invalid state the board and
+      // the agent would then have to interpret (see server/db/states.ts).
+      const targetStatus =
+        targetDone && locked.status === "proposed" ? "accepted" : locked.status;
+      const [updated] = await tx
+        .update(requirements)
+        .set({ done: targetDone, status: targetStatus })
+        .where(eq(requirements.id, id))
+        .returning();
+      if (!updated) fail(`Requirement not found: ${id}`, { statusCode: 404 });
+      return updated;
+    });
     return serializeRequirement(row);
   },
 });

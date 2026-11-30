@@ -12,6 +12,7 @@ import {
   serializeRequirement,
   serializeRubric,
   serializeScore,
+  sortRequirementsByBoardOrder,
   weightedTotal,
 } from "../server/db/podium.js";
 import {
@@ -100,9 +101,14 @@ export default defineAction({
         db.select().from(drafts).where(eq(drafts.hackathonId, id)).limit(1),
       ]);
     const latest = latestScores(scoreRows);
+    // Requirements come back in board order (Build, Demo, Submission,
+    // Eligibility, then board order within the group), not raw stored order:
+    // the board groups by category, so raw `order` alone is not the order
+    // the user sees, and reorder moves would snap back on refetch.
+    const orderedReqs = sortRequirementsByBoardOrder(reqs);
     return {
       hackathon: serializeHackathon(hackathon),
-      requirements: reqs.map(serializeRequirement),
+      requirements: orderedReqs.map(serializeRequirement),
       milestones: miles.map(serializeMilestone),
       rubricCriteria: rubric.map(serializeRubric),
       project: projectRows[0] ? serializeProject(projectRows[0]) : null,

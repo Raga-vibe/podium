@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { Countdown } from "@/components/podium/Countdown";
 import { Button } from "@/components/ui/button";
-import { formatDay, formatInZone, type Milestone } from "@/lib/podium";
+import { formatInZone, formatLocal, type Milestone } from "@/lib/podium";
 
 export function TimelinePanel({
   hackathonId,
@@ -45,7 +45,7 @@ export function TimelinePanel({
     }
   }
 
-  const deadlineLabel = deadline ? formatDay(deadline) : null;
+  const deadlineLabel = deadline ? formatLocal(deadline) : null;
   const organizerTime = formatInZone(deadline, organizerTimezone);
 
   return (
@@ -57,7 +57,7 @@ export function TimelinePanel({
             <span>
               <span className="font-medium">{milestone.label}</span>
               <br />
-              <span className="text-muted-foreground">{formatDay(milestone.at)}</span>
+              <span className="text-muted-foreground">{formatLocal(milestone.at)}</span>
             </span>
           </li>
         ))}

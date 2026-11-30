@@ -35,11 +35,14 @@ export function CookieConsent() {
 
   if (!visible) return null;
 
+  // A non-modal banner, not a dialog: role="region" (not role="dialog",
+  // which would imply a modal with focus trapping) and the theme-aware card
+  // surface, not a hardcoded dark bar on the white light theme.
   return (
     <div
-      role="dialog"
+      role="region"
       aria-label="Cookie consent"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-[#050505]/95 backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card/95 backdrop-blur"
     >
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p className="text-muted-foreground">

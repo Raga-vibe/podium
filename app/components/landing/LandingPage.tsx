@@ -2,8 +2,6 @@ import { useSession } from "@agent-native/core/client/use-session";
 import {
   IconArrowRight,
   IconCalendar,
-  IconCheck,
-  IconRobot,
   IconSparkles,
 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
@@ -15,104 +13,44 @@ const LIVE_URL = "https://podium-fawn.vercel.app";
 const REPO_URL = "https://github.com/Raga-vibe/podium";
 const HACKATHON_URL = "https://www.builder.io/hackathon";
 
-/** The old mock board, kept only as a fallback while /board.png is missing. No fake numbers: it shows real copy only. */
-function MockBoard() {
-  return (
-    <div className="space-y-3 p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium">
-            Builder.io Agent-Native Hackathon
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Mission board · rubric · timeline
-          </p>
-        </div>
-        <span className="rounded-full bg-signal-orange/15 px-2.5 py-1 text-xs font-medium text-ember">
-          Live board
-        </span>
-      </div>
-      <ul className="space-y-2">
-        {[
-          { title: "Ship a working demo video", done: true, agent: true },
-          { title: "Submit before Nov 9, 23:59 PT", done: true, agent: true },
-          { title: "Polish the landing page", done: false, agent: false },
-        ].map((item) => (
-          <li
-            key={item.title}
-            className="flex items-center gap-2.5 rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
-          >
-            <span
-              className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
-                item.done
-                  ? "border-signal-orange bg-signal-orange text-white"
-                  : "border-muted-foreground/40"
-              }`}
-            >
-              {item.done ? <IconCheck className="size-3.5" /> : null}
-            </span>
-            <span
-              className={`min-w-0 flex-1 truncate ${
-                item.done ? "text-muted-foreground line-through" : "font-medium"
-              }`}
-            >
-              {item.title}
-            </span>
-            {item.agent ? (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-signal-orange/15 px-2 py-0.5 text-xs font-medium text-ember">
-                <IconRobot className="size-3" aria-hidden /> agent
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-        <span className="font-medium text-foreground">Agent:</span> your
-        weakest criterion is Creativity and Design. One fix: make the landing
-        page show the real board.
-      </p>
-    </div>
-  );
-}
-
 /**
- * True once the image at src has loaded. A missing image (404) never renders
- * a broken-image icon: callers show their fallback until the image proves
- * it exists.
+ * True once the image at src has loaded, false when it failed. A missing
+ * image (404) never renders a broken-image icon: callers show a skeleton
+ * while loading and a plain note when the file is missing. There is no mock
+ * fallback: the public page never shows fake board content.
  */
 function useImageReady(src: string) {
-  const [ready, setReady] = useState(false);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   useEffect(() => {
     const img = new Image();
-    img.onload = () => setReady(true);
-    img.onerror = () => setReady(false);
+    img.onload = () => setState("ready");
+    img.onerror = () => setState("failed");
     img.src = src;
     return () => {
       img.onload = null;
       img.onerror = null;
     };
   }, [src]);
-  return ready;
+  return state;
 }
 
 /**
  * Hero preview: the real mission board screenshot, framed in a browser
- * window. Falls back to the mock board while /board.png is missing (the
- * image is a binary asset, so it is uploaded to public/ on GitHub web).
+ * window. The image is a binary asset, uploaded to public/ on GitHub web.
  */
 function BoardPreview() {
-  const ready = useImageReady("/board.png");
+  const state = useImageReady("/board.png");
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card text-left shadow-none">
       <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <span className="size-2.5 rounded-full bg-white/25" />
-        <span className="size-2.5 rounded-full bg-white/15" />
-        <span className="size-2.5 rounded-full bg-white/10" />
+        <span className="size-2.5 rounded-full bg-[#ff5f57]" />
+        <span className="size-2.5 rounded-full bg-[#febc2e]" />
+        <span className="size-2.5 rounded-full bg-[#28c840]" />
         <span className="ml-2 min-w-0 truncate rounded-md bg-muted px-3 py-1 text-xs text-muted-foreground">
           podium-fawn.vercel.app
         </span>
       </div>
-      {ready ? (
+      {state === "ready" ? (
         <img
           src="/board.png"
           alt="Podium mission board for the Builder.io Agent-Native Hackathon, showing the requirements, progress, rubric score and timeline"
@@ -120,8 +58,12 @@ function BoardPreview() {
           height={900}
           className="block h-auto w-full"
         />
+      ) : state === "failed" ? (
+        <p className="p-6 text-sm text-muted-foreground">
+          Board preview unavailable. Sign in to see the live board.
+        </p>
       ) : (
-        <MockBoard />
+        <div className="h-[300px] w-full animate-pulse bg-muted/60" aria-label="Loading board preview" />
       )}
     </div>
   );
@@ -129,8 +71,8 @@ function BoardPreview() {
 
 /** Second screenshot, hidden entirely while /home.png is missing. */
 function HomeShot() {
-  const ready = useImageReady("/home.png");
-  if (!ready) return null;
+  const state = useImageReady("/home.png");
+  if (state !== "ready") return null;
   return (
     <figure className="mt-8 overflow-hidden rounded-2xl border border-border bg-card shadow-none">
       <img
@@ -142,7 +84,7 @@ function HomeShot() {
         className="block h-auto w-full"
       />
       <figcaption className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
-        Your hackathons at a glance: progress, deadlines, and the morning
+        Hackathons at a glance: progress, deadlines, and the morning
         brief.
       </figcaption>
     </figure>
@@ -219,10 +161,10 @@ export default function LandingPage() {
             <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:text-foreground">Open source</a>
           </nav>
           <div className="flex shrink-0 items-center gap-2">
-            <Button variant="ghost" size="sm" asChild>
+            <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
               <Link to="/guest">Try the demo</Link>
             </Button>
-            <Button variant="ghost" size="sm" asChild>
+            <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
               <Link to="/home">Sign in</Link>
             </Button>
             <Button size="sm" asChild className="rounded-full bg-signal-orange font-medium text-white hover:bg-ember">
@@ -238,7 +180,7 @@ export default function LandingPage() {
         <section className="mx-auto w-full max-w-7xl px-6 pt-16 pb-16 sm:pt-24">
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div>
-              <p className="inline-flex max-w-full items-center gap-2 rounded-full border border-signal-orange/30 bg-signal-orange/10 px-3 py-1 text-xs font-medium text-ember">
+              <p className="inline-flex max-w-full items-center gap-2 rounded-full border border-signal-orange/30 bg-signal-orange/10 px-3 py-1 text-xs font-medium text-burnt-orange dark:text-ember">
                 <IconSparkles className="size-3.5 shrink-0" aria-hidden />
                 Builder.io Agent-Native Hackathon
               </p>
@@ -307,7 +249,7 @@ export default function LandingPage() {
             <div>
               <h2 className="flex items-center gap-2 text-2xl font-medium tracking-tight">
                 <IconCalendar className="size-6 shrink-0 text-signal-orange" aria-hidden />
-                Your next deadline is closer than you think.
+                The next deadline is closer than it looks.
               </h2>
               <p className="mt-2 max-w-xl text-muted-foreground">
                 Podium is itself a hackathon entry. It was built for the{" "}

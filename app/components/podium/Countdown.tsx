@@ -1,7 +1,7 @@
 import {
   formatCountdown,
   timeLeft,
-  useNow,
+  useCountdownNow,
 } from "@/lib/podium";
 
 /** Circular progress ring (0-1) with a centered label. */
@@ -61,7 +61,7 @@ export function Countdown({
   deadline: string | null;
   className?: string;
 }) {
-  const now = useNow();
+  const now = useCountdownNow(deadline);
   const left = timeLeft(deadline, now);
   return (
     <span

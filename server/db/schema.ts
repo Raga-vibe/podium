@@ -34,6 +34,7 @@ export const hackathons = pgTable(
     // the same page (e.g. everyone gets their own Builder.io starter board),
     // so the uniqueness is per owner, not global.
     uniqueIndex("hackathons_owner_email_url_uidx").on(t.ownerEmail, t.url),
+    index("hackathons_owner_email_idx").on(t.ownerEmail),
   ],
 );
 
@@ -87,20 +88,18 @@ export const rubricCriteria = pgTable(
   (t) => [index("rubric_criteria_hackathon_id_idx").on(t.hackathonId)],
 );
 
-export const projects = pgTable(
-  "projects",
-  {
-    id: text("id").primaryKey(),
-    hackathonId: text("hackathon_id").notNull().unique(),
-    name: text("name").notNull(),
-    pitch: text("pitch"),
-    repoUrl: text("repo_url"),
-    demoUrl: text("demo_url"),
-    liveUrl: text("live_url"),
-    ...ownableColumns(),
-  },
-  (t) => [uniqueIndex("projects_hackathon_id_uidx").on(t.hackathonId)],
-);
+export const projects = pgTable("projects", {
+  id: text("id").primaryKey(),
+  // One project per board: the column UNIQUE is the constraint (migration
+  // v1). No second explicit unique index on the same column.
+  hackathonId: text("hackathon_id").notNull().unique(),
+  name: text("name").notNull(),
+  pitch: text("pitch"),
+  repoUrl: text("repo_url"),
+  demoUrl: text("demo_url"),
+  liveUrl: text("live_url"),
+  ...ownableColumns(),
+});
 
 export const scores = pgTable(
   "scores",
@@ -118,22 +117,29 @@ export const scores = pgTable(
       .defaultNow(),
     ...ownableColumns(),
   },
-  (t) => [index("scores_hackathon_id_idx").on(t.hackathonId)],
+  (t) => [
+    index("scores_hackathon_id_idx").on(t.hackathonId),
+    index("scores_criterion_id_idx").on(t.criterionId),
+    // One score per criterion per board, enforced by the database (migration
+    // v4), not just by the delete-before-insert in save-scores.
+    uniqueIndex("scores_hackathon_id_criterion_id_uidx").on(
+      t.hackathonId,
+      t.criterionId,
+    ),
+  ],
 );
 
-export const drafts = pgTable(
-  "drafts",
-  {
-    id: text("id").primaryKey(),
-    hackathonId: text("hackathon_id").notNull().unique(),
-    body: text("body").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    ...ownableColumns(),
-  },
-  (t) => [uniqueIndex("drafts_hackathon_id_uidx").on(t.hackathonId)],
-);
+export const drafts = pgTable("drafts", {
+  id: text("id").primaryKey(),
+  // One draft per board: the column UNIQUE is the constraint (migration
+  // v1). No second explicit unique index on the same column.
+  hackathonId: text("hackathon_id").notNull().unique(),
+  body: text("body").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  ...ownableColumns(),
+});
 
 export const briefs = pgTable(
   "briefs",
@@ -146,4 +152,10 @@ export const briefs = pgTable(
       .defaultNow(),
     ...ownableColumns(),
   },
+  (t) => [
+    // get-briefs filters by owner and orders by created_at DESC: without
+    // this it is a sequential scan plus a sort, and the table grows
+    // unbounded (save-brief never deletes old rows).
+    index("briefs_owner_email_created_at_idx").on(t.ownerEmail, t.createdAt),
+  ],
 );

@@ -9,7 +9,6 @@ import actionsRegistry from "../../.generated/actions-registry.js";
 const INITIAL_TOOL_NAMES = [
   "view-screen",
   "navigate",
-  "provider-api-request",
   "ask-question",
 ];
 

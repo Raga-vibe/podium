@@ -144,9 +144,12 @@ export function weightedTotal(
   return Math.round((weightedSum / weightSum) * 10) / 10;
 }
 
-/** Latest score per criterion (newest createdAt wins). */
-export function latestScores(rows: ScoreRow[]): ScoreRow[] {
-  const byCriterion = new Map<string, ScoreRow>();
+/** Latest score per criterion (newest createdAt wins). Accepts full score
+ * rows or the column-limited rows list-hackathons selects. */
+export function latestScores<T extends { criterionId: string; createdAt: Date }>(
+  rows: T[],
+): T[] {
+  const byCriterion = new Map<string, T>();
   const sorted = [...rows].sort(
     (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
   );
@@ -198,6 +201,30 @@ export function slugify(name: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return slug || "hackathon";
+}
+
+export const DAY_MS = 86400000;
+export const HOUR_MS = 3600000;
+
+/**
+ * Time left until a deadline: whole days and the remaining whole hours,
+ * with an `overdue` flag when the deadline has passed (days/hours are then
+ * the absolute distance). Mirrors the client `timeLeft` in
+ * app/lib/podium.ts, so the server and the board never disagree. A naive
+ * Math.floor on a negative diff gives nonsense (1h overdue would read
+ * {days: -1, hours: 23}).
+ */
+export function computeTimeLeft(
+  deadline: Date | null,
+  now: Date = new Date(),
+): { days: number; hours: number; overdue: boolean } | null {
+  if (!deadline) return null;
+  const diffMs = deadline.getTime() - now.getTime();
+  const overdue = diffMs < 0;
+  const absMs = Math.abs(diffMs);
+  const days = Math.floor(absMs / DAY_MS);
+  const hours = Math.floor((absMs - days * DAY_MS) / HOUR_MS);
+  return { days, hours, overdue };
 }
 
 function pad(n: number): string {

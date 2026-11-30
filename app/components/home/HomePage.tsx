@@ -29,9 +29,10 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   askAgent,
-  formatDay,
   formatInZone,
   formatLocal,
+  HERMES_HACKATHON_URL,
+  sameHackathonUrl,
   type HackathonSummary,
 } from "@/lib/podium";
 
@@ -93,7 +94,7 @@ function HackathonCard({ hackathon }: { hackathon: HackathonSummary }) {
 }
 
 function TodayCard() {
-  const briefsQuery = useActionQuery("get-briefs", {});
+  const briefsQuery = useActionQuery("get-briefs", { limit: 1 });
   const settingsQuery = useActionQuery("get-brief-settings", {});
   const saveSettings = useActionMutation("save-brief-settings");
   const [time, setTime] = useState("07:00");
@@ -133,7 +134,7 @@ function TodayCard() {
   return (
     <Card className="rounded-2xl shadow-none">
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2 text-base font-medium">
+        <CardTitle className="flex items-center gap-2 text-xl font-medium">
           <IconSparkles className="size-4 text-signal-orange" aria-hidden />
           Today
         </CardTitle>
@@ -146,13 +147,26 @@ function TodayCard() {
       <CardContent className="space-y-3">
         {briefsQuery.isPending ? (
           <Skeleton className="h-16 w-full" />
+        ) : briefsQuery.isError ? (
+          <p role="alert" className="text-sm">
+            Could not load the brief.{" "}
+            {actionErrorMessage(briefsQuery.error) ?? "Try again."}{" "}
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-sm"
+              onClick={() => void briefsQuery.refetch()}
+            >
+              Retry
+            </Button>
+          </p>
         ) : latest ? (
           <div>
             <p className="text-sm leading-relaxed whitespace-pre-wrap">
               {latest.body}
             </p>
             <p className="mt-2 text-xs text-muted-foreground">
-              {latest.createdAt ? formatDay(latest.createdAt) : ""}
+              {latest.createdAt ? formatLocal(latest.createdAt) : ""}
               {latest.hackathonName ? ` · ${latest.hackathonName}` : ""}
             </p>
           </div>
@@ -188,7 +202,7 @@ function TodayCard() {
                 type="checkbox"
                 checked={enabled}
                 onChange={(event) => setEnabled(event.target.checked)}
-                className="size-4 accent-signal-orange"
+                className="size-5 accent-signal-orange"
               />
               Daily brief on
             </label>
@@ -198,7 +212,7 @@ function TodayCard() {
                 type="time"
                 value={time}
                 onChange={(event) => setTime(event.target.value)}
-                className="h-8 w-28"
+                className="h-11 w-32"
                 aria-label="Daily brief time"
               />
             </label>
@@ -214,8 +228,9 @@ function TodayCard() {
               Cancel
             </Button>
             <p className="w-full text-xs text-muted-foreground">
-              The brief runs every morning at this time through the daily-brief
-              job. Changing the time updates the setting the job reads.
+              The brief runs every morning at this time once the daily-brief
+              job is created in Settings, Automations. Changing the time
+              updates the setting the job reads.
             </p>
           </div>
         ) : null}
@@ -284,22 +299,6 @@ function BuilderConnectBanner() {
   );
 }
 
-/** The Hermes announcement URL, matching server/db/seed.ts. Kept here so Home can tell whether the Hermes board is missing without importing server code. */
-const HERMES_HACKATHON_URL =
-  "https://x.com/nousresearch/status/2118094256438936062";
-
-/** Compare hackathon URLs ignoring scheme, a leading www., casing and a trailing slash. */
-function sameHackathonUrl(a: string, b: string): boolean {
-  const normalize = (value: string) =>
-    value
-      .trim()
-      .toLowerCase()
-      .replace(/^https?:\/\//, "")
-      .replace(/^www\./, "")
-      .replace(/\/+$/, "");
-  return normalize(a) === normalize(b);
-}
-
 export default function HomePage() {
   const hackathonsQuery = useActionQuery("list-hackathons", {});
   const hackathons = hackathonsQuery.data?.hackathons ?? [];
@@ -334,23 +333,50 @@ export default function HomePage() {
     });
   }, [sessionEmail]);
 
-  // Ensure the user has both starter boards: Builder.io and Hermes. A
+  // Whether the user cleared the Hermes board on purpose (set by the
+  // board page when it is cleared). A declined Hermes board stays cleared
+  // instead of coming back on the next Home visit.
+  const [hermesDeclined] = useState(() => {
+    try {
+      return window.localStorage.getItem("podium:hermes-declined") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  // Ensure the user has the starter boards: Builder.io and Hermes. A
   // first-time user gets both; anyone missing the Hermes board gets it
-  // added, so the board list is general instead of Builder.io only. The
-  // seed is idempotent: it only creates a board that is missing. Note that
-  // clearing the Hermes board brings it back on the next Home visit, by
-  // design, so it stays on the board.
+  // added, unless they cleared it on purpose. The seed is idempotent: it
+  // only creates a board that is missing.
   useEffect(() => {
     if (!hackathonsQuery.isSuccess || seededRef.current) return;
-    if (hackathons.length > 0 && hasHermes) return;
+    if (hackathons.length > 0 && (hasHermes || hermesDeclined)) return;
     seededRef.current = true;
     seedStarter.mutate(
-      {},
-      { onSuccess: () => void hackathonsQuery.refetch() },
+      { skipHermes: hermesDeclined },
+      {
+        onSuccess: () => void hackathonsQuery.refetch(),
+        onError: (error) => {
+          seededRef.current = false;
+          toast.error(
+            actionErrorMessage(error) ?? "Could not set up your starter boards.",
+          );
+        },
+      },
     );
-  }, [hackathonsQuery.isSuccess, hackathons.length, hasHermes]);
+  }, [hackathonsQuery.isSuccess, hackathons.length, hasHermes, hermesDeclined]);
 
-  const seeding = listEmpty && (seedStarter.isPending || seedStarter.isSuccess);
+  // "Setting up…" only while the seed is running or its refetch is in
+  // flight. Once the refetch lands and the list is still empty, the empty
+  // state shows with a retry instead of spinning forever.
+  const seeding =
+    listEmpty &&
+    (seedStarter.isPending ||
+      (seedStarter.isSuccess && hackathonsQuery.isFetching));
+  const seedSettledEmpty =
+    listEmpty &&
+    seedStarter.isSuccess &&
+    !hackathonsQuery.isFetching;
 
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-8">
@@ -413,6 +439,29 @@ export default function HomePage() {
                 Paste a hackathon URL above and the agent will build your first
                 mission board.
               </p>
+              {seedSettledEmpty ? (
+                <Button
+                  className="mt-4"
+                  variant="outline"
+                  disabled={seedStarter.isPending}
+                  onClick={() => {
+                    seededRef.current = false;
+                    seedStarter.mutate(
+                      { skipHermes: hermesDeclined },
+                      {
+                        onSuccess: () => void hackathonsQuery.refetch(),
+                        onError: (error) =>
+                          toast.error(
+                            actionErrorMessage(error) ??
+                              "Could not set up your starter boards.",
+                          ),
+                      },
+                    );
+                  }}
+                >
+                  Set up my starter boards
+                </Button>
+              ) : null}
             </CardContent>
           </Card>
         ) : (

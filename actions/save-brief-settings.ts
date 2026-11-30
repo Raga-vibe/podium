@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   BRIEF_SETTINGS_KEY,
   briefSettingsOutputSchema,
+  HH_MM_REGEX,
 } from "./get-brief-settings.js";
 
 export default defineAction({
@@ -12,7 +13,7 @@ export default defineAction({
     enabled: z.boolean().describe("Whether the daily brief is on"),
     time: z
       .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be HH:MM in 24-hour format")
+      .regex(HH_MM_REGEX, "Time must be HH:MM in 24-hour format")
       .describe("Time of day for the brief, HH:MM in 24-hour format"),
   }),
   outputSchema: briefSettingsOutputSchema,

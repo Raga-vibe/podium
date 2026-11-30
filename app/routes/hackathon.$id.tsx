@@ -120,7 +120,11 @@ export default function HackathonRoute() {
     setChecking("whats-left");
     setReadiness(null);
     try {
-      const result = (await callAction("whats-left", { hackathonId })) as WhatsLeftResult;
+      const result = (await callAction(
+        "whats-left",
+        { hackathonId },
+        { method: "GET" },
+      )) as WhatsLeftResult;
       setWhatsLeft(result);
     } catch {
       toast.error("Could not check what's left. Try again.");
@@ -133,7 +137,11 @@ export default function HackathonRoute() {
     setChecking("readiness");
     setWhatsLeft(null);
     try {
-      const result = (await callAction("check-readiness", { hackathonId })) as ReadinessResult;
+      const result = (await callAction(
+        "check-readiness",
+        { hackathonId },
+        { method: "GET" },
+      )) as ReadinessResult;
       setReadiness(result);
     } catch {
       toast.error("Could not check readiness. Try again.");
